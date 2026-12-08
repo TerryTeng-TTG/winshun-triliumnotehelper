@@ -1,0 +1,125 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LingCore/WinShun-plugins/main/schema/plugin.schema.json",
+  "manifest": 1,
+  "id": "terryteng.triliumnotehelper",
+  "name": { "zh": "Trilium 笔记助手", "en": "Trilium Note Helper" },
+  "version": "1.0.0",
+  "description": {
+    "zh": "在 Win顺 中搜索 TriliumNext 笔记、在 Trilium 里打开、新建笔记、打开日记和往日记里追加记录。",
+    "en": "Search TriliumNext notes, open them in Trilium, create notes, open day notes and append to today's journal."
+  },
+  "author": "terryteng",
+  "license": "MIT",
+  "minWinShun": "0.55.0",
+  "runtime": {
+    "mode": "resident",
+    "program": "powershell",
+    "script": "main.ps1",
+    "timeoutMs": 6000,
+    "debounceMs": 200
+  },
+  "permissions": ["network", "processes"],
+  "settings": [
+    {
+      "key": "server_url",
+      "type": "text",
+      "title": { "zh": "Trilium 地址", "en": "Trilium URL" },
+      "hint": { "zh": "桌面版默认 http://127.0.0.1:37840；自建服务器填它的网址。", "en": "Desktop default: http://127.0.0.1:37840. For a server, its URL." },
+      "default": "http://127.0.0.1:37840"
+    },
+    {
+      "key": "etapi_token",
+      "type": "password",
+      "title": { "zh": "ETAPI 令牌", "en": "ETAPI token" },
+      "hint": { "zh": "在 Trilium 的 选项 → ETAPI 里新建一个令牌，粘贴到这里。", "en": "Create one in Trilium: Options → ETAPI." },
+      "default": ""
+    },
+    {
+      "key": "open_mode",
+      "type": "choice",
+      "title": { "zh": "打开笔记的方式", "en": "Open notes in" },
+      "hint": { "zh": "桌面版窗口：让正在运行的 Trilium 桌面版跳到该笔记（服务器版自动改用浏览器）。", "en": "Desktop: the running Trilium desktop app jumps to the note (servers fall back to the browser)." },
+      "default": "desktop",
+      "options": [
+        { "value": "desktop", "title": { "zh": "Trilium 桌面版窗口", "en": "Trilium desktop window" } },
+        { "value": "browser", "title": { "zh": "浏览器", "en": "Browser" } }
+      ]
+    },
+    {
+      "key": "focus_window",
+      "type": "bool",
+      "title": { "zh": "打开后切换到 Trilium 窗口", "en": "Bring Trilium to front" },
+      "hint": { "zh": "在桌面版打开笔记后，把 Trilium 窗口带到前台（会启动一次 trilium.exe，它只会激活已有窗口）。", "en": "Starts trilium.exe once, which only focuses the running window." },
+      "default": true
+    },
+    {
+      "key": "trilium_exe",
+      "type": "file",
+      "title": { "zh": "trilium.exe 位置（可选）", "en": "trilium.exe (optional)" },
+      "hint": { "zh": "留空自动使用 %LOCALAPPDATA%\\trilium\\trilium.exe。", "en": "Empty: %LOCALAPPDATA%\\trilium\\trilium.exe." },
+      "default": ""
+    },
+    {
+      "key": "default_parent",
+      "type": "text",
+      "title": { "zh": "新笔记默认位置", "en": "Default parent note" },
+      "hint": { "zh": "填父笔记的 ID 或笔记链接（如 #root/abc123）；留空放到收集箱（带 #inbox 的笔记，没有就是今日日记）。", "en": "A note ID or link; empty uses the inbox (#inbox, or today's day note)." },
+      "default": ""
+    },
+    {
+      "key": "search_content",
+      "type": "bool",
+      "title": { "zh": "搜索正文", "en": "Search note content" },
+      "hint": { "zh": "关闭后只搜标题和属性，更快。", "en": "Off: titles and attributes only (faster)." },
+      "default": true
+    },
+    {
+      "key": "result_limit",
+      "type": "number",
+      "title": { "zh": "最多显示结果数", "en": "Max results" },
+      "default": 20
+    },
+    {
+      "key": "daily_time_prefix",
+      "type": "bool",
+      "title": { "zh": "追加日记时加时间", "en": "Prefix appended lines with time" },
+      "hint": { "zh": "tday 追加的每条记录前加上 HH:mm。", "en": "Each line added with tday starts with HH:mm." },
+      "default": true
+    },
+    {
+      "key": "open_after_create",
+      "type": "bool",
+      "title": { "zh": "新建后打开笔记", "en": "Open note after creating" },
+      "default": true
+    }
+  ],
+  "commands": [
+    {
+      "id": "search",
+      "keyword": ["tn", "trilium"],
+      "title": { "zh": "搜索 Trilium 笔记", "en": "Search Trilium notes" },
+      "description": { "zh": "按关键词或 Trilium 搜索语法找笔记，Enter 在 Trilium 中打开。", "en": "Find notes by keyword or Trilium search syntax; Enter opens it." },
+      "hint": { "zh": "关键词、#标签 …；空着显示最近修改的笔记", "en": "Keywords, #label …; empty shows recent notes" },
+      "icon": "glyph:U+E721",
+      "cache": 0
+    },
+    {
+      "id": "new",
+      "keyword": ["tnew", "tn+"],
+      "title": { "zh": "新建 Trilium 笔记", "en": "New Trilium note" },
+      "description": { "zh": "标题 [@父笔记关键词] [| 正文]", "en": "Title [@parent keyword] [| content]" },
+      "hint": { "zh": "标题 @父笔记 | 正文", "en": "Title @parent | content" },
+      "icon": "glyph:U+E710",
+      "cache": 0
+    },
+    {
+      "id": "daily",
+      "keyword": ["tday", "tjournal"],
+      "title": { "zh": "Trilium 日记", "en": "Trilium journal" },
+      "description": { "zh": "打开今日/任意日期日记，或把文字追加到今日日记。", "en": "Open a day note, or append text to today's note." },
+      "hint": { "zh": "空着=今天；昨天、-1、2026-12-01、本月；其他文字=追加到今日日记", "en": "Empty = today; yesterday, -1, 2026-12-01, month; other text = append" },
+      "icon": "glyph:U+E787",
+      "cache": 0
+    }
+  ]
+}
