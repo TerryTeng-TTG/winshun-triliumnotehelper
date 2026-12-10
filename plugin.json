@@ -3,7 +3,7 @@
   "manifest": 1,
   "id": "terryteng.triliumnotehelper",
   "name": { "zh": "Trilium 笔记助手", "en": "Trilium Note Helper" },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": {
     "zh": "在 Win顺 中搜索 TriliumNext 笔记、在 Trilium 里打开、新建笔记、打开日记和往日记里追加记录。",
     "en": "Search TriliumNext notes, open them in Trilium, create notes, open day notes and append to today's journal."
