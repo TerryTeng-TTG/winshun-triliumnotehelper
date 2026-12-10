@@ -220,7 +220,7 @@ function Get-NoteActions {
     )
 }
 
-function New-NoteItem($cfg, $Note, [int]$Score, [ref]$Lookups) {
+function New-NoteItem($cfg, $Note, [int]$Score, $Budget) {
     $id = [string]$Note.noteId
     $title = [string]$Note.title
     if (-not $title) { $title = '(无标题)' }
@@ -230,9 +230,9 @@ function New-NoteItem($cfg, $Note, [int]$Score, [ref]$Lookups) {
         $parentTitle = ''
         if ($script:TitleCache.ContainsKey([string]$parentId)) {
             $parentTitle = $script:TitleCache[[string]$parentId]
-        } elseif ($Lookups.Value -gt 0) {
-            # 每次查询最多查这么多个父笔记的标题，其余等下次（有缓存）。
-            $Lookups.Value = $Lookups.Value - 1
+        } elseif ($Budget.lookups -gt 0 -and $Budget.clock.ElapsedMilliseconds -lt $Budget.maxMs) {
+            # 每次查询补查父笔记标题有个数和耗时上限（远程服务器冷缓存时串行请求会很慢），其余等下次（有缓存）。
+            $Budget.lookups--
             $parentTitle = Get-NoteTitle $cfg ([string]$parentId)
         }
         if ($parentTitle) { $parts += "在「$parentTitle」" }
@@ -247,10 +247,10 @@ function New-NoteItem($cfg, $Note, [int]$Score, [ref]$Lookups) {
 }
 
 function Get-NoteItems($cfg, $Notes) {
-    $lookups = 20
+    $budget = @{ lookups = 20; maxMs = 1500; clock = [Diagnostics.Stopwatch]::StartNew() }
     $i = 0
     foreach ($n in @($Notes)) {
-        New-NoteItem $cfg $n ([Math]::Max(1, 95 - $i)) ([ref]$lookups)
+        New-NoteItem $cfg $n ([Math]::Max(1, 95 - $i)) $budget
         $i++
     }
 }
@@ -383,17 +383,17 @@ function Resolve-DayArg([string]$Text) {
 }
 
 function Get-DayLabel($Arg) {
-    if ($Arg.kind -eq 'month') { return $Arg.date.ToString('yyyy-MM') + ' 月记' }
+    if ($Arg.kind -eq 'month') { return $Arg.date.ToString('yyyy-MM', [Globalization.CultureInfo]::InvariantCulture) + ' 月记' }
     $names = @{ 0 = '今天'; -1 = '昨天'; -2 = '前天'; 1 = '明天'; 2 = '后天' }
     $days = [int]($Arg.date - (Get-Date).Date).TotalDays
     $week = '日一二三四五六'[[int]$Arg.date.DayOfWeek]
-    $s = $Arg.date.ToString('yyyy-MM-dd') + " 周$week"
+    $s = $Arg.date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) + " 周$week"
     if ($names.ContainsKey($days)) { $s += "（$($names[$days])）" }
     return $s
 }
 
 function Find-DateNote($cfg, $Arg) {
-    $search = if ($Arg.kind -eq 'month') { '#monthNote="' + $Arg.date.ToString('yyyy-MM') + '"' } else { '#dateNote="' + $Arg.date.ToString('yyyy-MM-dd') + '"' }
+    $search = if ($Arg.kind -eq 'month') { '#monthNote="' + $Arg.date.ToString('yyyy-MM', [Globalization.CultureInfo]::InvariantCulture) + '"' } else { '#dateNote="' + $Arg.date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) + '"' }
     $found = Find-Notes $cfg $search 1 -Fast
     return (@($found) | Select-Object -First 1)
 }
@@ -402,7 +402,7 @@ function New-DayItem($cfg, $Arg, [int]$Score, [switch]$Favorite) {
     $existing = Find-DateNote $cfg $Arg
     $label = Get-DayLabel $Arg
     $sub = if ($existing) { "已有笔记「$($existing.title)」 · Enter 打开" } else { '还没有这篇，Enter 会按 Trilium 的日历模板创建并打开' }
-    $data = @{ kind = 'daily'; period = $Arg.kind; date = $Arg.date.ToString('yyyy-MM-dd') }
+    $data = @{ kind = 'daily'; period = $Arg.kind; date = $Arg.date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
     if ($null -ne $Arg.offset) { $data.offset = $Arg.offset }
     $id = if ($null -ne $Arg.offset) { "daily:$($Arg.kind):$($Arg.offset)" } else { "daily:$($Arg.kind):$($data.date)" }
     $title = if ($Arg.kind -eq 'month') { "打开 $label" } else { "打开日记 · $label" }
@@ -414,7 +414,7 @@ function Get-DailyItems($cfg, [string]$Text) {
     $arg = Resolve-DayArg $Text
     if ($arg.kind -eq 'text') {
         $stamp = if ($cfg.timePrefix) { (Get-Date).ToString('HH:mm') + ' ' } else { '' }
-        New-WinShunItem -Id 'daily:append' -Title "追加到今日日记：$($arg.text)" -Subtitle "Enter 写入 $((Get-Date).ToString('yyyy-MM-dd')) 的日记末尾" `
+        New-WinShunItem -Id 'daily:append' -Title "追加到今日日记：$($arg.text)" -Subtitle "Enter 写入 $((Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)) 的日记末尾" `
             -Icon 'glyph:U+E70F' -Score 95 -Preview ($stamp + $arg.text) -Copy $arg.text `
             -Data @{ kind = 'append'; text = $arg.text } -Actions @((New-WinShunAction -Id 'append' -Title '追加' -Key 'Enter'))
         New-DayItem $cfg ([pscustomobject]@{ kind = 'day'; date = (Get-Date).Date; offset = 0 }) 60 -Favorite
@@ -460,8 +460,8 @@ function ConvertTo-NoteHtml([string]$Text) {
 }
 
 function Get-DateNote($cfg, [string]$Period, [datetime]$Date) {
-    if ($Period -eq 'month') { return Invoke-Trilium -Cfg $cfg -Path ('/etapi/calendar/months/' + $Date.ToString('yyyy-MM')) }
-    return Invoke-Trilium -Cfg $cfg -Path ('/etapi/calendar/days/' + $Date.ToString('yyyy-MM-dd'))
+    if ($Period -eq 'month') { return Invoke-Trilium -Cfg $cfg -Path ('/etapi/calendar/months/' + $Date.ToString('yyyy-MM', [Globalization.CultureInfo]::InvariantCulture)) }
+    return Invoke-Trilium -Cfg $cfg -Path ('/etapi/calendar/days/' + $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture))
 }
 
 function Invoke-Create($cfg, $Data) {
@@ -469,7 +469,7 @@ function Invoke-Create($cfg, $Data) {
     if (-not $title) { throw '标题不能为空' }
     $parentId = [string]$Data.parentId
     if (-not $parentId) {
-        $inbox = Invoke-Trilium -Cfg $cfg -Path ('/etapi/inbox/' + (Get-Date).ToString('yyyy-MM-dd'))
+        $inbox = Invoke-Trilium -Cfg $cfg -Path ('/etapi/inbox/' + (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture))
         $parentId = [string]$inbox.noteId
     }
     $content = [string]$Data.content
@@ -516,7 +516,7 @@ function Invoke-TnAction($cfg, $a) {
             }
         }
         'daily' {
-            $date = if ($null -ne $d.offset) { (Get-Date).Date.AddDays([int]$d.offset) } else { [datetime]::ParseExact([string]$d.date, 'yyyy-MM-dd', $null) }
+            $date = if ($null -ne $d.offset) { (Get-Date).Date.AddDays([int]$d.offset) } else { [datetime]::ParseExact([string]$d.date, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
             $note = Get-DateNote $cfg ([string]$d.period) $date
             return (Get-OpenEffects $cfg ([string]$note.noteId) '' -Browser:($a.action -eq 'browser'))
         }
