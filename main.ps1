@@ -42,8 +42,11 @@ function Get-TnConfig($plugin) {
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { $exe = '' }
     $mode = [string]$s.open_mode
     if ($mode -ne 'browser') { $mode = 'desktop' }
+    $isLocal = $false
+    try { $isLocal = ([Uri]$server).Host -in @('127.0.0.1', 'localhost', '::1', '[::1]') } catch { }
     [pscustomobject]@{
         server          = $server
+        isLocal         = $isLocal
         token           = ([string]$s.etapi_token).Trim()
         openMode        = $mode
         focus           = (Test-On $s.focus_window $true)
@@ -63,11 +66,8 @@ function Get-TnClient($cfg) {
     if ($script:Client -and $script:ClientKey -eq $key) { return $script:Client }
     if ($script:Client) { try { $script:Client.Dispose() } catch { } }
     $handler = New-Object System.Net.Http.HttpClientHandler
-    try {
-        $hostName = ([Uri]$cfg.server).Host
-        # 公司代理通常不放行本机地址：本机的 Trilium 不走代理。
-        if ($hostName -in @('127.0.0.1', 'localhost', '::1', '[::1]')) { $handler.UseProxy = $false }
-    } catch { }
+    # 公司代理通常不放行本机地址：本机的 Trilium 不走代理。
+    if ($cfg.isLocal) { $handler.UseProxy = $false }
     $client = New-Object System.Net.Http.HttpClient($handler)
     $client.Timeout = [TimeSpan]::FromSeconds(4)
     [void]$client.DefaultRequestHeaders.TryAddWithoutValidation('Authorization', $cfg.token)
@@ -188,8 +188,26 @@ function New-SettingsItem {
     New-WinShunItem -Id 'settings' -Title '打开插件设置' -Subtitle '填写 Trilium 地址和 ETAPI 令牌' -Icon 'glyph:U+E713' -Url 'winshun:settings'
 }
 
-function Get-ErrorItems([string]$Message) {
+function Test-CanLaunchApp($cfg) { $cfg.openMode -eq 'desktop' -and [bool]$cfg.exe }
+
+function New-AppItem($cfg, [string]$Title = '打开 Trilium 主界面', [string]$Subtitle) {
+    if (-not $Subtitle) {
+        $Subtitle = if (Test-CanLaunchApp $cfg) { '启动 Trilium 桌面版；已经开着就切到它的窗口' }
+        elseif ($cfg.openMode -eq 'desktop' -and $cfg.isLocal) { "找不到 trilium.exe，Enter 改用浏览器打开 $($cfg.server)；可在插件设置里指定它的位置" }
+        else { "在浏览器打开 $($cfg.server)" }
+    }
+    # 一直不变的 id + favorite：可以加入 Win顺 收藏夹，一点就打开。
+    New-WinShunItem -Id 'app:open' -Title $Title -Subtitle $Subtitle -Icon 'glyph:U+E8A7' -Score 100 -Copy $cfg.server `
+        -Data @{ kind = 'app' } -Favorite `
+        -Actions @((New-WinShunAction -Id 'open' -Title '打开' -Key 'Enter'), (New-WinShunAction -Id 'browser' -Title '在浏览器中打开' -Key 'Ctrl+Enter'))
+}
+
+function Get-ErrorItems($cfg, [string]$Message, [switch]$NoApp) {
     New-ErrorItem $Message
+    # 本机的 Trilium 没开：给一行直接把它启动起来。
+    if (-not $NoApp -and $Message -match '连不上' -and $cfg.isLocal -and (Test-CanLaunchApp $cfg)) {
+        New-AppItem $cfg '启动 Trilium' '启动 Trilium 桌面版，等它打开后再试一次'
+    }
     if ($Message -match '令牌|连不上') { New-SettingsItem }
 }
 
@@ -277,6 +295,7 @@ function New-CreateItem($cfg, [string]$Title, [string]$Content, [string]$ParentI
 function Get-SearchItems($cfg, [string]$Text) {
     if (-not $Text) {
         New-WinShunItem -Id 'hint:search' -Title '输入关键词搜索 Trilium 笔记' -Subtitle '支持 Trilium 搜索语法，如 #标签、note.title %= …；下面是最近 7 天修改的笔记' -Icon 'glyph:U+E721' -Invalid
+        New-AppItem $cfg
         $recent = Find-Notes $cfg 'note.dateModified >= TODAY-7' $cfg.limit -Fast -OrderBy 'dateModified'
         Get-NoteItems $cfg $recent
         return
@@ -507,6 +526,15 @@ function Invoke-TnAction($cfg, $a) {
     $d = $a.item.data
     if ($null -eq $d) { throw '这一行没有可执行的动作' }
     switch ([string]$d.kind) {
+        'app' {
+            # 刚启动的 Trilium 要几秒才能连上：不再沿用“连不上”的 5 秒缓存。
+            $script:DownUntil = $null
+            if ($a.action -ne 'browser' -and (Test-CanLaunchApp $cfg)) {
+                # trilium.exe 有单实例锁：没开就启动，开着就把已有窗口带到前台。
+                return @((New-WinShunEffect -OpenPath $cfg.exe), (New-WinShunEffect -Hide))
+            }
+            return @((New-WinShunEffect -OpenUrl $cfg.server), (New-WinShunEffect -Hide))
+        }
         'note' {
             $id = [string]$d.noteId
             switch ($a.action) {
@@ -531,12 +559,15 @@ function Invoke-TnAction($cfg, $a) {
 Start-WinShunPlugin -Name 'terryteng.triliumnotehelper' -OnQuery {
     param($q, $plugin)
     $cfg = Get-TnConfig $plugin
+    $text = ([string]$q.text).Trim()
+    # tn 空着时第一行是“打开 Trilium 主界面”（Get-SearchItems 先给出它，再去取最近的笔记）；打开主界面不需要令牌。
+    $appRow = ($q.command -notin @('new', 'daily') -and -not $text)
     if (-not $cfg.token) {
         New-ErrorItem '还没有填 ETAPI 令牌' $script:TokenHelp
         New-SettingsItem
+        if ($appRow) { New-AppItem $cfg }
         return
     }
-    $text = ([string]$q.text).Trim()
     try {
         switch ($q.command) {
             'new' { Get-NewItems $cfg $text }
@@ -545,7 +576,7 @@ Start-WinShunPlugin -Name 'terryteng.triliumnotehelper' -OnQuery {
         }
     } catch {
         Write-WinShunDebug "query failed: $($_.Exception.Message)"
-        Get-ErrorItems ([string]$_.Exception.Message)
+        Get-ErrorItems $cfg ([string]$_.Exception.Message) -NoApp:$appRow
     }
 } -OnAction {
     param($a, $plugin)

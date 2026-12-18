@@ -5,8 +5,8 @@
   "name": { "zh": "Trilium 笔记助手", "en": "Trilium Note Helper" },
   "version": "1.0.1",
   "description": {
-    "zh": "在 Win顺 中搜索 TriliumNext 笔记、在 Trilium 里打开、新建笔记、打开日记和往日记里追加记录。",
-    "en": "Search TriliumNext notes, open them in Trilium, create notes, open day notes and append to today's journal."
+    "zh": "在 Win顺 中打开 Trilium 主界面、搜索 TriliumNext 笔记、在 Trilium 里打开、新建笔记、打开日记和往日记里追加记录。",
+    "en": "Open the Trilium main window, search TriliumNext notes, open them in Trilium, create notes, open day notes and append to today's journal."
   },
   "author": "terryteng",
   "license": "MIT",
@@ -98,8 +98,8 @@
       "id": "search",
       "keyword": ["tn", "trilium"],
       "title": { "zh": "搜索 Trilium 笔记", "en": "Search Trilium notes" },
-      "description": { "zh": "按关键词或 Trilium 搜索语法找笔记，Enter 在 Trilium 中打开。", "en": "Find notes by keyword or Trilium search syntax; Enter opens it." },
-      "hint": { "zh": "关键词、#标签 …；空着显示最近修改的笔记", "en": "Keywords, #label …; empty shows recent notes" },
+      "description": { "zh": "按关键词或 Trilium 搜索语法找笔记，Enter 在 Trilium 中打开；空着时第一行打开 Trilium 主界面。", "en": "Find notes by keyword or Trilium search syntax; Enter opens it. Empty: the first row opens the Trilium main window." },
+      "hint": { "zh": "关键词、#标签 …；空着=打开主界面和最近修改的笔记", "en": "Keywords, #label …; empty = open Trilium and recent notes" },
       "icon": "glyph:U+E721",
       "cache": 0
     },

@@ -1,8 +1,8 @@
 # Trilium 笔记助手（terryteng.triliumnotehelper）
 
-在 Win顺 搜索框里搜索 [TriliumNext](https://github.com/TriliumNext/Trilium) 笔记、在 Trilium 中打开、新建笔记、打开日记，以及往今日日记里追加一条记录。插件是 Windows PowerShell 常驻进程，通过 Trilium 自带的 ETAPI 工作，不需要安装别的东西。
+在 Win顺 搜索框里打开 Trilium 主界面、搜索 [TriliumNext](https://github.com/TriliumNext/Trilium) 笔记、在 Trilium 中打开、新建笔记、打开日记，以及往今日日记里追加一条记录。插件是 Windows PowerShell 常驻进程，通过 Trilium 自带的 ETAPI 工作，不需要安装别的东西。
 
-A Win顺 (WinShun) plugin for TriliumNext: search notes (`tn`), open them in the Trilium desktop app, create notes (`tnew`), open day notes and append to today's journal (`tday`). It talks only to the Trilium server you configure, through Trilium's ETAPI.
+A Win顺 (WinShun) plugin for TriliumNext: open the Trilium main window and search notes (`tn`), open them in the Trilium desktop app, create notes (`tnew`), open day notes and append to today's journal (`tday`). It talks only to the Trilium server you configure, through Trilium's ETAPI.
 
 ## 安装
 
@@ -15,7 +15,7 @@ A Win顺 (WinShun) plugin for TriliumNext: search notes (`tn`), open them in the
 
 | 命令 | 例子 | 做什么 |
 |---|---|---|
-| `tn` / `trilium` | `tn` | 列出最近 7 天修改过的笔记 |
+| `tn` / `trilium` | `tn` | 第一行“打开 Trilium 主界面”：Enter 启动 Trilium 桌面版，已经开着就切到它的窗口（Ctrl+Enter 在浏览器打开；不需要 ETAPI 令牌）。下面列出最近 7 天修改过的笔记 |
 | | `tn 报关 申报` | 搜索笔记（标题 + 正文），Enter 在 Trilium 中打开；列表最后一行可以直接用这段文字新建笔记 |
 | | `tn #todo` | 直接用 Trilium 的搜索语法（`#标签`、`note.title %= …` 等） |
 | `tnew` / `tn+` | `tnew 会议纪要` | 在默认位置新建笔记并打开 |
@@ -31,7 +31,9 @@ A Win顺 (WinShun) plugin for TriliumNext: search notes (`tn`), open them in the
 - **Ctrl+Enter**：在浏览器中打开
 - **Shift+Enter**：复制笔记链接
 
-“打开今日日记”这类行可以右键加入 Win顺 收藏夹，之后一点就打开当天的日记。
+“打开 Trilium 主界面”“打开今日日记”这类行可以右键加入 Win顺 收藏夹，之后一点就打开 Trilium 或当天的日记。
+
+“打开 Trilium 主界面”怎么打开：“打开笔记的方式”是桌面版、并且找得到 `trilium.exe` 时启动它（Trilium 只允许开一个，已经开着就只把窗口带到前台）；选了浏览器或找不到 `trilium.exe` 时，在浏览器打开 Trilium 地址。本机的 Trilium 没开、搜索报“连不上”时，结果里也会多一行“启动 Trilium”。
 
 ## 设置
 
@@ -58,7 +60,7 @@ A Win顺 (WinShun) plugin for TriliumNext: search notes (`tn`), open them in the
   - `POST /etapi/create-note`：新建笔记，发送你写的标题和正文
   - `GET` / `PUT /etapi/notes/<id>/content`：追加日记时读取今日日记的正文，在末尾加上你写的那一行再写回
   - `POST /api/clipper/open/<id>`：让 Trilium 桌面版跳到这篇笔记（Trilium 给网页剪藏扩展提供的接口，同样用 ETAPI 令牌验证）
-- `processes`：只用来启动设置里的 `trilium.exe`（默认 `%LOCALAPPDATA%\trilium\trilium.exe`），把已经开着的 Trilium 窗口带到前台。关掉“打开后切换到 Trilium 窗口”就不会启动任何程序。
+- `processes`：只用来启动设置里的 `trilium.exe`（默认 `%LOCALAPPDATA%\trilium\trilium.exe`）：选“打开 Trilium 主界面”或“启动 Trilium”时启动它（已开着就只把窗口带到前台），以及打开笔记后把 Trilium 窗口带到前台。只有你按 Enter 才会启动；关掉“打开后切换到 Trilium 窗口”后，打开笔记时不会启动任何程序。
 
 ## 数据
 
